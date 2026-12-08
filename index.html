@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Fila de links</title>
+<style>
+:root{--bg:#0f1117;--card:#181b24;--card2:#1f2330;--text:#e8eaf0;--muted:#8b91a3;--line:#2a2f3d;--accent:#7c9cff;--ok:#4cc38a;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif;padding:16px;max-width:640px;margin:auto}
+h1{font-size:1.2rem}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+textarea,input{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:120px}button{border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:600;background:var(--accent);color:#0b0d14;min-height:44px;cursor:pointer}
+button.sec{background:var(--card2);color:var(--text)}.muted{color:var(--muted);font-size:.85rem}.ok{color:var(--ok)}.bad{color:var(--bad)}
+label{display:block;margin:8px 0 4px;font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>Fila de links do VideoDL</h1>
+<p class="muted">Funciona com o PC desligado. Os links ficam guardados e o PC baixa quando ligar.</p>
+<div class="card" id="envio">
+  <textarea id="links" placeholder="Cole um ou vários links (Instagram, YouTube, X...)"></textarea>
+  <div style="display:flex;gap:8px;margin-top:10px"><button id="enviar">Guardar na fila</button><button class="sec" id="colar">Colar</button></div>
+  <p id="msg" class="muted"></p>
+</div>
+<details class="card" id="cfg">
+  <summary>Configuração deste aparelho</summary>
+  <label>URL do Apps Script (termina em /exec)</label><input id="url" inputmode="url" autocomplete="off">
+  <label>Chave</label><input id="chave" type="password" autocomplete="off">
+  <label>Nome deste aparelho</label><input id="origem" placeholder="ex.: poco-x7">
+  <div style="margin-top:10px"><button class="sec" id="salvar">Salvar e testar</button></div>
+  <p class="muted">Fica só neste navegador. Nada disso vai para o GitHub.</p>
+</details>
+<script>
+const $ = (s) => document.querySelector(s);
+const cfg = () => ({ url: localStorage.getItem('fila:url') || '', chave: localStorage.getItem('fila:chave') || '', origem: localStorage.getItem('fila:origem') || '' });
+const msg = (t, c = 'muted') => { $('#msg').className = c; $('#msg').textContent = t; };
+function carregar() { const c = cfg(); $('#url').value = c.url; $('#chave').value = c.chave; $('#origem').value = c.origem; if (!c.url || !c.chave) $('#cfg').open = true; }
+async function enviar() {
+  const c = cfg(), links = $('#links').value.trim();
+  if (!c.url || !c.chave) { $('#cfg').open = true; return msg('Configure a URL e a chave primeiro.', 'bad'); }
+  if (!links) return msg('Nenhum link.', 'bad');
+  msg('Enviando...');
+  try {
+    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ chave: c.chave, acao: 'adicionar', links, origem: c.origem }) });
+    const j = await r.json();
+    if (!j.ok) return msg('Recusado: ' + j.erro, 'bad');
+    msg(`Guardado: ${j.adicionados} link(s)` + (j.repetidos ? `, ${j.repetidos} já estava(m) na fila` : '') + '.', 'ok');
+    $('#links').value = '';
+  } catch (e) { msg('Sem conexão com a planilha: ' + e.message, 'bad'); }
+}
+$('#enviar').onclick = enviar;
+$('#colar').onclick = async () => { try { $('#links').value += ($('#links').value ? '\n' : '') + await navigator.clipboard.readText(); } catch { msg('O navegador não deixou ler a área de transferência.', 'bad'); } };
+$('#salvar').onclick = async () => {
+  localStorage.setItem('fila:url', $('#url').value.trim()); localStorage.setItem('fila:chave', $('#chave').value.trim()); localStorage.setItem('fila:origem', $('#origem').value.trim());
+  try { const j = await (await fetch(cfg().url + '?acao=ping')).json(); msg(j.ok ? 'URL certa. Pronto para usar.' : 'A URL respondeu, mas com erro.', j.ok ? 'ok' : 'bad'); }
+  catch (e) { msg('A URL não respondeu: ' + e.message, 'bad'); }
+};
+carregar();
+// Compartilhar do app (Android): chega como ?title=&text=&url=
+const q = new URLSearchParams(location.search);
+const vindo = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
+if (vindo) { $('#links').value = vindo; history.replaceState(null, '', location.pathname); if (cfg().url && cfg().chave) enviar(); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
